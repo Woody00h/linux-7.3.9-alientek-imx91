@@ -176,6 +176,9 @@ x509.genkey
 # Kconfig savedefconfig output
 /defconfig
 
+# ATK-DLIMX91S out-of-tree builds and boot images
+/out-atk/
+
 # Kdevelop4
 *.kdev4
 
