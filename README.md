@@ -141,3 +141,5 @@ ping -c 4 192.168.6.226
 | NFS 挂载被拒绝 | 对照 `sudo exportfs -v` 核对共享路径、板子 IP 和读写权限。超时时检查 rpcbind、mountd 和 NFSv3 的防火墙规则。 |
 
 如需上电自动下载，参阅 [TFTP 自动启动说明](tools/atk-dlimx91s/TFTP.md)和 [U-Boot 脚本](tools/atk-dlimx91s/tftp.cmd)。脚本默认只读挂载。另有 [TF 卡内存系统启动说明](tools/atk-dlimx91s/README.md)和 [DHCP 网络下的 NFS 启动说明](tools/atk-dlimx91s/NFS.md)。
+
+水星 UX3 免驱版 Wi-Fi 和 Actions ATS2851 蓝牙适配器的构建、部署及板端验证见 [USB 无线适配器](tools/atk-dlimx91s/USB-WIRELESS.md)。

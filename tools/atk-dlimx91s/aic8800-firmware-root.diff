@@ -1,0 +1,30 @@
+--- a/aic_load_fw/aicbluetooth.c
++++ b/aic_load_fw/aicbluetooth.c
+@@ -1,4 +1,5 @@
+ #include <linux/version.h>
+ #include <linux/vmalloc.h>
++#include <linux/fs_struct.h>
+ #include "aicbluetooth_cmds.h"
+ #include "aicwf_usb.h"
+@@ -261,4 +262,6 @@
+     /* open the firmware file */
+-    fp=filp_open(path, O_RDONLY, 0);
++    /* Resolve firmware against the userspace root during USB probe. */
++    scoped_with_init_fs()
++        fp = filp_open(path, O_RDONLY, 0);
+     if(IS_ERR(fp) || (!fp)){
+             printk("%s: %s file failed to open\n", __func__, name);
+--- a/aic8800_fdrv/rwnx_platform.c
++++ b/aic8800_fdrv/rwnx_platform.c
+@@ -13,2 +13,3 @@
+ #include <linux/delay.h>
++#include <linux/fs_struct.h>
+ #include <linux/vmalloc.h>
+@@ -328,4 +329,6 @@
+     /* open the firmware file */
+-    fp = filp_open(path, O_RDONLY, 0);
++    /* Resolve firmware against the userspace root during USB probe. */
++    scoped_with_init_fs()
++        fp = filp_open(path, O_RDONLY, 0);
+     if (IS_ERR_OR_NULL(fp)) {
+         AICWFDBG(LOGERROR, "%s: %s file failed to open\n", __func__, name);
