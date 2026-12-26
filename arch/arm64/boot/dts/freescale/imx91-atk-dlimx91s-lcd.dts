@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+
+#include "imx91-atk-dlimx91s.dts"
+
+/ {
+	lcd_backlight: backlight {
+		compatible = "gpio-backlight";
+		pinctrl-names = "default";
+		pinctrl-0 = <&pinctrl_lcd_backlight>;
+		gpios = <&gpio2 29 GPIO_ACTIVE_HIGH>;
+	};
+
+	panel {
+		compatible = "alientek,atk-md0700r-1024600", "panel-dpi";
+		pinctrl-names = "default";
+		pinctrl-0 = <&pinctrl_lcd_reset>;
+		backlight = <&lcd_backlight>;
+		power-supply = <&reg_lcd_5v>;
+		/* Release LCD_RESETn through the adapter's RC pull-up. */
+		enable-gpios = <&gpio2 28 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
+
+		panel-timing {
+			clock-frequency = <51200000>;
+			hactive = <1024>;
+			vactive = <600>;
+			hfront-porch = <160>;
+			hback-porch = <140>;
+			hsync-len = <20>;
+			vfront-porch = <12>;
+			vback-porch = <20>;
+			vsync-len = <3>;
+			hsync-active = <0>;
+			vsync-active = <0>;
+			de-active = <1>;
+			pixelclk-active = <0>;
+		};
+
+		port {
+			panel_in: endpoint {
+				remote-endpoint = <&dpi_to_panel>;
+			};
+		};
+	};
+
+	reg_lcd_5v: regulator-lcd-5v {
+		compatible = "regulator-fixed";
+		regulator-name = "lcd-5v";
+		regulator-min-microvolt = <5000000>;
+		regulator-max-microvolt = <5000000>;
+		regulator-always-on;
+	};
+};
+
+&dpi_bridge {
+	compatible = "nxp,imx91-pdfc";
+	status = "okay";
+};
+
+&dpi_to_panel {
+	/* Keep RGB888 lane positions: only the upper 5/6/5 bits are wired. */
+	remote-endpoint = <&panel_in>;
+};
+
+&lcdif {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pinctrl_lcdif>;
+	assigned-clocks = <&clk IMX93_CLK_VIDEO_PLL>;
+	/* The closest pixel clock with this PLL rate is 560 MHz / 11. */
+	assigned-clock-rates = <560000000>;
+	fsl,swap-red-blue;
+	status = "okay";
+};
+
+&lpi2c6 {
+	clock-frequency = <100000>;
+	pinctrl-names = "default";
+	pinctrl-0 = <&pinctrl_lpi2c6>;
+	status = "okay";
+
+	touchscreen@5d {
+		compatible = "goodix,gt911";
+		reg = <0x5d>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&pinctrl_touchscreen>;
+		/*
+		 * The adapter's touch IRQ can storm and be disabled. Use
+		 * Goodix polling, with INT still wired for address selection.
+		 */
+		irq-gpios = <&gpio2 20 GPIO_ACTIVE_HIGH>;
+		reset-gpios = <&gpio2 6 GPIO_ACTIVE_HIGH>;
+		touchscreen-size-x = <1024>;
+		touchscreen-size-y = <600>;
+	};
+};
+
+&media_blk_ctrl {
+	status = "okay";
+};
+
+&iomuxc {
+	pinctrl_lcd_backlight: lcd-backlight-grp {
+		fsl,pins = <MX91_PAD_GPIO_IO29__GPIO2_IO29 0x51e>;
+	};
+
+	pinctrl_lcd_reset: lcd-reset-grp {
+		fsl,pins = <MX91_PAD_GPIO_IO28__GPIO2_IO28 0x51e>;
+	};
+
+	pinctrl_lcdif: lcdif-grp {
+		fsl,pins = <
+			MX91_PAD_GPIO_IO00__MEDIAMIX_DISP_CLK	0x57e
+			MX91_PAD_GPIO_IO01__MEDIAMIX_DISP_DE	0x51e
+			MX91_PAD_GPIO_IO02__MEDIAMIX_DISP_VSYNC	0x51e
+			MX91_PAD_GPIO_IO03__MEDIAMIX_DISP_HSYNC	0x51e
+			/* LCD R[7:3] */
+			MX91_PAD_GPIO_IO07__MEDIAMIX_DISP_DATA3	0x51e
+			MX91_PAD_GPIO_IO08__MEDIAMIX_DISP_DATA4	0x51e
+			MX91_PAD_GPIO_IO09__MEDIAMIX_DISP_DATA5	0x51e
+			MX91_PAD_GPIO_IO10__MEDIAMIX_DISP_DATA6	0x51e
+			MX91_PAD_GPIO_IO11__MEDIAMIX_DISP_DATA7	0x51e
+			/* LCD G[7:2] */
+			MX91_PAD_GPIO_IO14__MEDIAMIX_DISP_DATA10	0x51e
+			MX91_PAD_GPIO_IO15__MEDIAMIX_DISP_DATA11	0x51e
+			MX91_PAD_GPIO_IO16__MEDIAMIX_DISP_DATA12	0x51e
+			MX91_PAD_GPIO_IO17__MEDIAMIX_DISP_DATA13	0x51e
+			MX91_PAD_GPIO_IO18__MEDIAMIX_DISP_DATA14	0x51e
+			MX91_PAD_GPIO_IO19__MEDIAMIX_DISP_DATA15	0x51e
+			/* LCD B[7:3] */
+			MX91_PAD_GPIO_IO23__MEDIAMIX_DISP_DATA19	0x51e
+			MX91_PAD_GPIO_IO24__MEDIAMIX_DISP_DATA20	0x51e
+			MX91_PAD_GPIO_IO25__MEDIAMIX_DISP_DATA21	0x51e
+			MX91_PAD_GPIO_IO26__MEDIAMIX_DISP_DATA22	0x51e
+			MX91_PAD_GPIO_IO27__MEDIAMIX_DISP_DATA23	0x51e
+		>;
+	};
+
+	pinctrl_lpi2c6: lpi2c6-grp {
+		fsl,pins = <
+			MX91_PAD_GPIO_IO04__LPI2C6_SDA		0x40000b9e
+			MX91_PAD_GPIO_IO05__LPI2C6_SCL		0x40000b9e
+		>;
+	};
+
+	pinctrl_touchscreen: touchscreen-grp {
+		fsl,pins = <
+			MX91_PAD_GPIO_IO06__GPIO2_IO6		0x51e
+			MX91_PAD_GPIO_IO20__GPIO2_IO20		0x51e
+		>;
+	};
+};

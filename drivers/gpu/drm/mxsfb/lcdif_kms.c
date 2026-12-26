@@ -210,7 +210,8 @@ static void lcdif_set_formats(struct lcdif_drm_private *lcdif,
 		       lcdif->base + LCDC_V8_CTRLDESCL0_5);
 		break;
 	case DRM_FORMAT_XRGB8888:
-		writel(CTRLDESCL0_5_BPP_32_ARGB8888,
+		writel(lcdif->swap_red_blue ? CTRLDESCL0_5_BPP_32_ABGR8888 :
+					    CTRLDESCL0_5_BPP_32_ARGB8888,
 		       lcdif->base + LCDC_V8_CTRLDESCL0_5);
 		break;
 
@@ -745,6 +746,11 @@ static const u32 lcdif_primary_plane_formats[] = {
 	DRM_FORMAT_VYUY,
 };
 
+/* Only advertise formats whose component order can be swapped at fetch. */
+static const u32 lcdif_swap_rb_formats[] = {
+	DRM_FORMAT_XRGB8888,
+};
+
 static const u64 lcdif_modifiers[] = {
 	DRM_FORMAT_MOD_LINEAR,
 	DRM_FORMAT_MOD_INVALID
@@ -762,26 +768,34 @@ int lcdif_kms_init(struct lcdif_drm_private *lcdif)
 	const u32 supported_ranges = BIT(DRM_COLOR_YCBCR_LIMITED_RANGE) |
 				     BIT(DRM_COLOR_YCBCR_FULL_RANGE);
 	struct drm_crtc *crtc = &lcdif->crtc;
+	const u32 *formats = lcdif_primary_plane_formats;
+	unsigned int num_formats = ARRAY_SIZE(lcdif_primary_plane_formats);
 	int ret;
+
+	if (lcdif->swap_red_blue) {
+		formats = lcdif_swap_rb_formats;
+		num_formats = ARRAY_SIZE(lcdif_swap_rb_formats);
+	}
 
 	drm_plane_helper_add(&lcdif->planes.primary,
 			     &lcdif_plane_primary_helper_funcs);
 	ret = drm_universal_plane_init(lcdif->drm, &lcdif->planes.primary, 1,
 				       &lcdif_plane_funcs,
-				       lcdif_primary_plane_formats,
-				       ARRAY_SIZE(lcdif_primary_plane_formats),
+				       formats, num_formats,
 				       lcdif_modifiers, DRM_PLANE_TYPE_PRIMARY,
 				       NULL);
 	if (ret)
 		return ret;
 
-	ret = drm_plane_create_color_properties(&lcdif->planes.primary,
-						supported_encodings,
-						supported_ranges,
-						DRM_COLOR_YCBCR_BT601,
-						DRM_COLOR_YCBCR_LIMITED_RANGE);
-	if (ret)
-		return ret;
+	if (!lcdif->swap_red_blue) {
+		ret = drm_plane_create_color_properties(&lcdif->planes.primary,
+							supported_encodings,
+							supported_ranges,
+							DRM_COLOR_YCBCR_BT601,
+							DRM_COLOR_YCBCR_LIMITED_RANGE);
+		if (ret)
+			return ret;
+	}
 
 	drm_crtc_helper_add(crtc, &lcdif_crtc_helper_funcs);
 	return drm_crtc_init_with_planes(lcdif->drm, crtc,

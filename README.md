@@ -131,6 +131,31 @@ ping -c 4 192.168.6.226
 
 预期内核版本以 `7.3.9-atk` 开头，网口地址为 `192.168.6.200/24`，根挂载来源为 `192.168.6.226:/home/woody/imx91/rootfs`，类型为 `nfs`。读写模式下可在板上执行 `echo imx91 > /home/nfs-test.txt`，再在主机查看 `/home/woody/imx91/rootfs/home/nfs-test.txt`。
 
+## 6. 启用 Alpha 的 LCD 和触控
+
+将 Alpha 的 ATK-MD0700R（1024×600、GT911）通过 ATK-DLIMX91S-LCD V0.1 转接板接到 i.MX91。使用 LCD 专用 DTB 启用 LCDIF、GPIO 背光及 LPI2C6 触控。转接板接出 RGB 各通道的高 5/6/5 位，LCDIF 按 RGB888 数据位置输出，并在扫描输出时补偿红蓝接线。LCD 版 DRM 扫描缓冲使用 XRGB8888，背光支持开关。面板标称像素时钟为 51.2 MHz，配置的 Video PLL 经 11 分频后约为 50.91 MHz。
+
+GT911 使用驱动内置的 I²C 轮询模式。转接板上的触控中断曾触发 `nobody cared`，随后被内核禁用。INT 引脚仍用于 GT911 复位后的地址选择。
+
+设置第 1 节的交叉编译环境后，构建内核和 LCD 版 DTB，再按第 2 节部署同一轮构建的 `Image` 和 LCD DTB。
+
+```bash
+make O=out-atk atk_dlimx91s_defconfig
+make O=out-atk -j"$(nproc)" Image freescale/imx91-atk-dlimx91s-lcd.dtb
+sudo install -m 0644 out-atk/arch/arm64/boot/Image /srv/tftp/imx91/
+sudo install -m 0644 out-atk/arch/arm64/boot/dts/freescale/imx91-atk-dlimx91s-lcd.dtb /srv/tftp/imx91/
+```
+
+在第 4 节的 U-Boot 命令中，将设备树下载命令换成 `tftpboot 0x88000000 imx91/imx91-atk-dlimx91s-lcd.dtb`。
+
+进入 Linux 后检查 DRM、帧缓冲和 GT911。用 `modetest -M imx-lcdif -c` 找到 DPI 连接器编号，再用 `modetest -M imx-lcdif -s <连接器编号>:1024x600@XR24` 确认图案与颜色。用 `evtest` 选择 Goodix 输入设备，检查四角及滑动。
+
+```sh
+ls /dev/dri/card* /dev/fb0 /sys/class/backlight/
+cat /sys/class/drm/card*-DPI-*/modes
+grep -A6 'Goodix' /proc/bus/input/devices
+```
+
 ## 常见问题
 
 | 现象 | 检查方法 |

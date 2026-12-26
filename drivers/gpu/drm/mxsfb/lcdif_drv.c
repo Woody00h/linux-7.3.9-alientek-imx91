@@ -136,6 +136,8 @@ static int lcdif_load(struct drm_device *drm)
 		return -ENOMEM;
 
 	lcdif->drm = drm;
+	lcdif->swap_red_blue = of_property_read_bool(pdev->dev.of_node,
+						    "fsl,swap-red-blue");
 	drm->dev_private = lcdif;
 
 	lcdif->base = devm_platform_ioremap_resource(pdev, 0);

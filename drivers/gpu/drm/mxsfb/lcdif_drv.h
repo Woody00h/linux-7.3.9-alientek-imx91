@@ -20,6 +20,7 @@ struct lcdif_drm_private {
 	struct clk			*clk;
 	struct clk			*clk_axi;
 	struct clk			*clk_disp_axi;
+	bool				swap_red_blue;
 
 	unsigned int			irq;
 
