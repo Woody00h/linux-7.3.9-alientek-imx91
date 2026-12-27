@@ -100,6 +100,7 @@ struct imx93_blk_ctrl_data {
 	const char * const *clk_names;
 	int num_clks;
 	const struct regmap_access_table *reg_access_table;
+	bool keep_parent_on;
 };
 
 static inline struct imx93_blk_ctrl_domain *
@@ -216,6 +217,11 @@ static void imx93_release_subdomain(void *data)
 	struct imx93_blk_ctrl_subdomain_link *link = data;
 
 	pm_genpd_remove_subdomain(link->parent, link->subdomain);
+}
+
+static void imx93_release_parent_power(void *data)
+{
+	dev_pm_genpd_rpm_always_on(data, false);
 }
 
 static struct lock_class_key blk_ctrl_genpd_lock_class;
@@ -348,6 +354,21 @@ static int imx93_blk_ctrl_probe(struct platform_device *pdev)
 	ret = devm_pm_runtime_enable(dev);
 	if (ret)
 		return dev_err_probe(dev, ret, "failed to enable pm-runtime\n");
+
+	/*
+	 * On i.MX91, the MEDIAMIX SRC slice can get stuck waiting for
+	 * state restoration after a runtime power cycle. Keep the parent
+	 * domain powered while still allowing the local domains to idle.
+	 */
+	if (bc_data->keep_parent_on) {
+		ret = dev_pm_genpd_rpm_always_on(dev, true);
+		if (ret)
+			return dev_err_probe(dev, ret, "failed to keep parent domain powered\n");
+
+		ret = devm_add_action_or_reset(dev, imx93_release_parent_power, dev);
+		if (ret)
+			return ret;
+	}
 
 	ret = of_genpd_add_provider_onecell(dev->of_node, &bc->onecell_data);
 	if (ret)
@@ -484,6 +505,7 @@ static const struct imx93_blk_ctrl_data imx91_media_blk_ctl_dev_data = {
 	.clk_names = media_blk_clk_names,
 	.num_clks = ARRAY_SIZE(media_blk_clk_names),
 	.reg_access_table = &imx93_media_blk_ctl_access_table,
+	.keep_parent_on = true,
 };
 
 static const struct imx93_blk_ctrl_data imx93_media_blk_ctl_dev_data = {
