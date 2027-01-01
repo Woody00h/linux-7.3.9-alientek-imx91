@@ -8,6 +8,7 @@
 #include <linux/cleanup.h>
 #include <linux/clk.h>
 #include <linux/dma-mapping.h>
+#include <linux/interrupt.h>
 #include <linux/io.h>
 #include <linux/module.h>
 #include <linux/of.h>
@@ -128,6 +129,7 @@ static irqreturn_t lcdif_irq_handler(int irq, void *data)
 static int lcdif_load(struct drm_device *drm)
 {
 	struct platform_device *pdev = to_platform_device(drm->dev);
+	unsigned long irqflags = IS_ENABLED(CONFIG_PM) ? IRQF_NO_AUTOEN : 0;
 	struct lcdif_drm_private *lcdif;
 	int ret;
 
@@ -204,7 +206,7 @@ static int lcdif_load(struct drm_device *drm)
 		return ret;
 	lcdif->irq = ret;
 
-	ret = devm_request_irq(drm->dev, lcdif->irq, lcdif_irq_handler, 0,
+	ret = devm_request_irq(drm->dev, lcdif->irq, lcdif_irq_handler, irqflags,
 			       drm->driver->name, drm);
 	if (ret < 0) {
 		dev_err(drm->dev, "Failed to install IRQ handler\n");
@@ -224,14 +226,14 @@ static void lcdif_unload(struct drm_device *drm)
 {
 	struct lcdif_drm_private *lcdif = drm->dev_private;
 
-	pm_runtime_get_sync(drm->dev);
-
-	drm_crtc_vblank_off(&lcdif->crtc);
-
 	drm_kms_helper_poll_fini(drm);
 
-	pm_runtime_put_sync(drm->dev);
+	if (!pm_runtime_resume_and_get(drm->dev)) {
+		drm_crtc_vblank_off(&lcdif->crtc);
+		pm_runtime_put_sync_suspend(drm->dev);
+	}
 	pm_runtime_disable(drm->dev);
+	devm_free_irq(drm->dev, lcdif->irq, drm);
 
 	drm->dev_private = NULL;
 }
@@ -269,14 +271,28 @@ static int lcdif_probe(struct platform_device *pdev)
 	if (ret)
 		goto err_free;
 
+	/*
+	 * fbdev can perform its first modeset synchronously during client
+	 * setup. Resume LCDIF before publishing the device and keep its
+	 * registers accessible throughout that modeset.
+	 */
+	ret = pm_runtime_resume_and_get(drm->dev);
+	if (ret < 0) {
+		dev_err_probe(drm->dev, ret, "Failed to resume LCDIF\n");
+		goto err_unload;
+	}
+
 	ret = drm_dev_register(drm, 0);
 	if (ret)
-		goto err_unload;
+		goto err_put;
 
 	drm_client_setup(drm, NULL);
+	pm_runtime_put(drm->dev);
 
 	return 0;
 
+err_put:
+	pm_runtime_put_sync_suspend(drm->dev);
 err_unload:
 	lcdif_unload(drm);
 err_free:
@@ -307,6 +323,9 @@ static int __maybe_unused lcdif_rpm_suspend(struct device *dev)
 	struct drm_device *drm = dev_get_drvdata(dev);
 	struct lcdif_drm_private *lcdif = drm->dev_private;
 
+	/* The interrupt handler accesses LCDIF registers. */
+	disable_irq(lcdif->irq);
+
 	/* These clock supply the DISPLAY CLOCK Domain */
 	clk_disable_unprepare(lcdif->clk);
 	/* These clock supply the System Bus, AXI, Write Path, LFIFO */
@@ -321,15 +340,31 @@ static int __maybe_unused lcdif_rpm_resume(struct device *dev)
 {
 	struct drm_device *drm = dev_get_drvdata(dev);
 	struct lcdif_drm_private *lcdif = drm->dev_private;
+	int ret;
 
 	/* These clock supply the Control Bus, APB, APBH Ctrl Registers */
-	clk_prepare_enable(lcdif->clk_axi);
-	/* These clock supply the System Bus, AXI, Write Path, LFIFO */
-	clk_prepare_enable(lcdif->clk_disp_axi);
-	/* These clock supply the DISPLAY CLOCK Domain */
-	clk_prepare_enable(lcdif->clk);
+	ret = clk_prepare_enable(lcdif->clk_axi);
+	if (ret)
+		return ret;
 
+	/* These clock supply the System Bus, AXI, Write Path, LFIFO */
+	ret = clk_prepare_enable(lcdif->clk_disp_axi);
+	if (ret)
+		goto err_disable_axi;
+
+	/* These clock supply the DISPLAY CLOCK Domain */
+	ret = clk_prepare_enable(lcdif->clk);
+	if (ret)
+		goto err_disable_disp_axi;
+
+	enable_irq(lcdif->irq);
 	return 0;
+
+err_disable_disp_axi:
+	clk_disable_unprepare(lcdif->clk_disp_axi);
+err_disable_axi:
+	clk_disable_unprepare(lcdif->clk_axi);
+	return ret;
 }
 
 static int __maybe_unused lcdif_suspend(struct device *dev)
@@ -350,9 +385,13 @@ static int __maybe_unused lcdif_suspend(struct device *dev)
 static int __maybe_unused lcdif_resume(struct device *dev)
 {
 	struct drm_device *drm = dev_get_drvdata(dev);
+	int ret;
 
-	if (!pm_runtime_suspended(dev))
-		lcdif_rpm_resume(dev);
+	if (!pm_runtime_suspended(dev)) {
+		ret = lcdif_rpm_resume(dev);
+		if (ret)
+			return ret;
+	}
 
 	return drm_mode_config_helper_resume(drm);
 }
