@@ -131,7 +131,28 @@ ping -c 4 192.168.6.226
 
 预期内核版本以 `7.3.9-atk` 开头，网口地址为 `192.168.6.200/24`，根挂载来源为 `192.168.6.226:/home/woody/imx91/rootfs`，类型为 `nfs`。读写模式下可在板上执行 `echo imx91 > /home/nfs-test.txt`，再在主机查看 `/home/woody/imx91/rootfs/home/nfs-test.txt`。
 
-## 6. 启用 Alpha 的 LCD 和触控
+## 6. 验证板载音频
+
+使用同一次构建生成的 `Image` 和 DTB 启动。板载 ES8390 通过 I²C1（7 位地址 `0x13`）配置，通过 SAI1 传输 I²S 音频。板级配置使用 12.288 MHz MCLK，硬件 PCM 采样率为 48 kHz。
+
+在开发板上用 `alsa-utils` 查看 `ATK-ES8390` 声卡，插入耳机并测试左右声道。将命令中的 `0` 替换为 `aplay -l` 显示的声卡编号。
+
+```sh
+aplay -l
+arecord -l
+amixer -c 0 sset DACL 40%
+amixer -c 0 sset DACR 40%
+speaker-test -D hw:0,0 -c 2 -r 48000 -F S16_LE -t sine -l 1
+```
+
+对着板载麦克风说话，录音 5 秒后用耳机回放。板载麦克风接在第一路模拟输入。
+
+```sh
+arecord -D hw:0,0 -c 2 -r 48000 -f S16_LE -d 5 /tmp/atk-mic.wav
+aplay -D hw:0,0 /tmp/atk-mic.wav
+```
+
+## 7. 启用 Alpha 的 LCD 和触控
 
 将 Alpha 的 ATK-MD0700R（1024×600、GT911）通过 ATK-DLIMX91S-LCD V0.1 转接板接到 i.MX91。使用 LCD 专用 DTB 启用 LCDIF、GPIO 背光及 LPI2C6 触控。转接板接出 RGB 各通道的高 5/6/5 位，LCDIF 按 RGB888 数据位置输出，并在扫描输出时补偿红蓝接线。LCD 版 DRM 扫描缓冲使用 XRGB8888，背光支持开关。面板标称像素时钟为 51.2 MHz，配置的 Video PLL 经 11 分频后约为 50.91 MHz。
 

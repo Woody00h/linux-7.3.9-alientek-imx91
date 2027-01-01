@@ -1312,7 +1312,7 @@ config SND_SOC_ES8375
 	depends on I2C
 
 config SND_SOC_ES8389
-	tristate "Everest Semi ES8389 CODEC"
+	tristate "Everest Semi ES8389/ES8390 CODEC"
 	depends on I2C
 
 config SND_SOC_ES9356

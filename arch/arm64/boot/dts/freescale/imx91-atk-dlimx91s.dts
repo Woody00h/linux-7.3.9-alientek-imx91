@@ -62,6 +62,14 @@
 		reg = <0 0x80000000 0 0x40000000>;
 	};
 
+	reg_audio_3v3: regulator-audio {
+		compatible = "regulator-fixed";
+		regulator-name = "LDO_3V3";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		regulator-always-on;
+	};
+
 	reg_vref_1v8: regulator-adc-vref {
 		compatible = "regulator-fixed";
 		regulator-name = "ADC_VREF_1V8";
@@ -76,6 +84,31 @@
 		regulator-min-microvolt = <3300000>;
 		regulator-max-microvolt = <3300000>;
 		regulator-always-on;
+	};
+
+	sound {
+		compatible = "simple-audio-card";
+		simple-audio-card,name = "ATK-ES8390";
+		simple-audio-card,format = "i2s";
+		simple-audio-card,bitclock-master = <&sai1_dai>;
+		simple-audio-card,frame-master = <&sai1_dai>;
+		simple-audio-card,mclk-fs = <256>;
+		simple-audio-card,widgets = "Headphone", "Headphone Jack",
+					    "Microphone", "Onboard Mic";
+		simple-audio-card,routing = "Headphone Jack", "HPOL",
+					    "Headphone Jack", "HPOR",
+					    "INPUT1", "Onboard Mic";
+
+		sai1_dai: simple-audio-card,cpu {
+			sound-dai = <&sai1>;
+			dai-tdm-slot-num = <2>;
+			dai-tdm-slot-width = <32>;
+		};
+
+		simple-audio-card,codec {
+			sound-dai = <&es8390>;
+			system-clock-frequency = <12288000>;
+		};
 	};
 };
 
@@ -133,6 +166,16 @@
 	pinctrl-names = "default";
 	pinctrl-0 = <&pinctrl_lpi2c1>;
 	status = "okay";
+
+	es8390: audio-codec@13 {
+		compatible = "everest,es8390";
+		reg = <0x13>;
+		clocks = <&clk IMX93_CLK_SAI1_GATE>;
+		clock-names = "mclk";
+		#sound-dai-cells = <0>;
+		vdda-supply = <&reg_audio_3v3>;
+		vddd-supply = <&reg_audio_3v3>;
+	};
 };
 
 &lpi2c2 {
@@ -151,6 +194,16 @@
 &lpuart1 {
 	pinctrl-0 = <&pinctrl_uart1>;
 	pinctrl-names = "default";
+	status = "okay";
+};
+
+&sai1 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pinctrl_sai1>;
+	assigned-clocks = <&clk IMX93_CLK_SAI1>;
+	assigned-clock-parents = <&clk IMX93_CLK_AUDIO_PLL>;
+	assigned-clock-rates = <12288000>;
+	fsl,sai-mclk-direction-output;
 	status = "okay";
 };
 
@@ -261,6 +314,16 @@
 		fsl,pins = <
 			MX91_PAD_I2C2_SCL__LPI2C2_SCL				0x40000b9e
 			MX91_PAD_I2C2_SDA__LPI2C2_SDA				0x40000b9e
+		>;
+	};
+
+	pinctrl_sai1: sai1grp {
+		fsl,pins = <
+			MX91_PAD_UART2_RXD__SAI1_MCLK				0x31e
+			MX91_PAD_SAI1_TXC__SAI1_TX_BCLK				0x31e
+			MX91_PAD_SAI1_TXFS__SAI1_TX_SYNC				0x31e
+			MX91_PAD_SAI1_TXD0__SAI1_TX_DATA0			0x31e
+			MX91_PAD_SAI1_RXD0__SAI1_RX_DATA0			0x31e
 		>;
 	};
 

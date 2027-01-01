@@ -43,6 +43,7 @@ struct	es8389_private {
 	u8 mclk_src;
 	u8 vddd;
 	int version;
+	bool initialized;
 	enum snd_soc_bias_level bias_level;
 };
 
@@ -944,8 +945,8 @@ static void es8389_init(struct snd_soc_component *component)
 	struct es8389_private *es8389 = snd_soc_component_get_drvdata(component);
 	unsigned int reg;
 
-	regmap_read(es8389->regmap, ES8389_MAX_REGISTER, &reg);
-	es8389->version = reg;
+	if (!regmap_read(es8389->regmap, ES8389_MAX_REGISTER, &reg))
+		es8389->version = reg;
 	regmap_write(es8389->regmap, ES8389_ISO_CTL, 0x56);
 	regmap_write(es8389->regmap, ES8389_RESET, 0x7E);
 	regmap_write(es8389->regmap, ES8389_ISO_CTL, 0x38);
@@ -1059,6 +1060,7 @@ disable_bypass:
 static int es8389_probe(struct snd_soc_component *component)
 {
 	int ret, i;
+	unsigned int chip_id;
 	struct es8389_private *es8389 = snd_soc_component_get_drvdata(component);
 
 	ret = device_property_read_u8(component->dev, "everest,mclk-src", &es8389->mclk_src);
@@ -1096,9 +1098,17 @@ static int es8389_probe(struct snd_soc_component *component)
 		return ret;
 	}
 
+	ret = regmap_read(es8389->regmap, ES8389_CHIP_ID0, &chip_id);
+	if (ret) {
+		regulator_bulk_disable(ARRAY_SIZE(es8389_core_supplies), es8389->core_supply);
+		clk_disable_unprepare(es8389->mclk);
+		return dev_err_probe(component->dev, ret, "Failed to read codec chip ID\n");
+	}
+
 	es8389->hpf_freq = ES8389_HPF_DEFAULT;
 	es8389_init(component);
 	es8389_standby(component);
+	es8389->initialized = true;
 
 	return 0;
 }
@@ -1152,6 +1162,8 @@ static void es8389_i2c_shutdown(struct i2c_client *i2c)
 	struct es8389_private *es8389;
 
 	es8389 = i2c_get_clientdata(i2c);
+	if (!es8389->initialized)
+		return;
 
 	regmap_write(es8389->regmap, ES8389_MASTER_MODE, 0x28);
 	regmap_write(es8389->regmap, ES8389_HPSW, 0x00);
@@ -1193,6 +1205,7 @@ static int es8389_i2c_probe(struct i2c_client *i2c_client)
 #ifdef CONFIG_OF
 static const struct of_device_id es8389_if_dt_ids[] = {
 	{ .compatible = "everest,es8389", },
+	{ .compatible = "everest,es8390", },
 	{ }
 };
 MODULE_DEVICE_TABLE(of, es8389_if_dt_ids);
@@ -1200,6 +1213,7 @@ MODULE_DEVICE_TABLE(of, es8389_if_dt_ids);
 
 static const struct i2c_device_id es8389_i2c_id[] = {
 	{ .name = "es8389" },
+	{ .name = "es8390" },
 	{ }
 };
 MODULE_DEVICE_TABLE(i2c, es8389_i2c_id);
